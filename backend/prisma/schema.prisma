@@ -1,0 +1,95 @@
+// MDM Downstream — Prisma schema mapping Module 2 (mdm_gold) golden database.
+// This is a READ-ONLY consumer. Do NOT run prisma migrate against this schema.
+// Use `prisma generate` to produce the client, then `prisma db pull` to verify alignment.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Golden Records ──────────────────────────────────────────────────────────
+
+model GoldenRecord {
+  id                  String    @id @db.Uuid
+  sourceDealershipId  String    @unique @map("source_dealership_id") @db.Uuid
+  sourceDealerGroupId String?   @map("source_dealer_group_id") @db.Uuid
+  dealerGroupName     String?   @map("dealer_group_name")
+  dealershipLegalName String    @map("dealership_legal_name")
+  currentVersion      Int       @default(0) @map("current_version")
+  payload             Json
+  recordStatus        String    @default("ACTIVE") @map("record_status")
+  firstSeenAt         DateTime  @map("first_seen_at")
+  lastProcessedAt     DateTime? @map("last_processed_at")
+  lastChangedAt       DateTime? @map("last_changed_at")
+  createdAt           DateTime  @map("created_at")
+  updatedAt           DateTime  @map("updated_at")
+
+  versions GoldenRecordVersion[]
+  audits   GoldenRecordAudit[]
+
+  @@index([dealershipLegalName])
+  @@index([dealerGroupName])
+  @@index([recordStatus])
+  @@map("golden_records")
+}
+
+// ─── Version Snapshots ───────────────────────────────────────────────────────
+
+model GoldenRecordVersion {
+  id              String    @id @db.Uuid
+  goldenRecordId  String    @map("golden_record_id") @db.Uuid
+  version         Int
+  snapshot        Json
+  processingRunId String?   @map("processing_run_id") @db.Uuid
+  createdAt       DateTime  @map("created_at")
+
+  goldenRecord GoldenRecord @relation(fields: [goldenRecordId], references: [id])
+
+  @@unique([goldenRecordId, version])
+  @@index([goldenRecordId])
+  @@map("golden_record_versions")
+}
+
+// ─── Attribute-Level Audit ───────────────────────────────────────────────────
+
+model GoldenRecordAudit {
+  id              String   @id @db.Uuid
+  goldenRecordId  String   @map("golden_record_id") @db.Uuid
+  version         Int
+  fieldPath       String   @map("field_path")
+  oldValue        Json?    @map("old_value")
+  newValue        Json?    @map("new_value")
+  changeType      String   @map("change_type") // ADDED | REMOVED | CHANGED
+  processingRunId String?  @map("processing_run_id") @db.Uuid
+  createdAt       DateTime @map("created_at")
+
+  goldenRecord GoldenRecord @relation(fields: [goldenRecordId], references: [id])
+
+  @@index([goldenRecordId])
+  @@index([fieldPath])
+  @@map("golden_record_audits")
+}
+
+// ─── Processing Runs ─────────────────────────────────────────────────────────
+
+model ProcessingRun {
+  id             String    @id @db.Uuid
+  triggeredBy    String    @map("triggered_by")
+  status         String    // RUNNING | COMPLETED | FAILED
+  startedAt      DateTime  @map("started_at")
+  completedAt    DateTime? @map("completed_at")
+  totalProcessed Int       @default(0) @map("total_processed")
+  totalCreated   Int       @default(0) @map("total_created")
+  totalUpdated   Int       @default(0) @map("total_updated")
+  totalUnchanged Int       @default(0) @map("total_unchanged")
+  totalErrors    Int       @default(0) @map("total_errors")
+  errorDetails   Json?     @map("error_details")
+
+  @@index([status])
+  @@index([startedAt])
+  @@map("processing_runs")
+}
